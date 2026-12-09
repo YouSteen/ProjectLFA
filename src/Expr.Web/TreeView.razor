@@ -1,33 +1,34 @@
-<svg class="tree" viewBox="0 0 @Format.Coord(Geometry.Width) @Format.Coord(Geometry.Height)"
-     width="@Format.Coord(Geometry.Width)" role="img" aria-label="Arborele de derivare">
-    @foreach (var node in Visible)
-    {
-        foreach (var child in node.Children)
+<div class="tree-box" style="width:@(Format.Coord(Geometry.Width))px;height:@(Format.Coord(Geometry.Height))px">
+    @* Liniile sunt în SVG; etichetele sunt HTML (Razor nu permite <text> în SVG). *@
+    <svg class="tree" width="@Format.Coord(Geometry.Width)" height="@Format.Coord(Geometry.Height)"
+         viewBox="0 0 @Format.Coord(Geometry.Width) @Format.Coord(Geometry.Height)" aria-hidden="true">
+        @foreach (var node in Visible)
         {
-            if (!Visible.Contains(child)) continue;
-            var a = Geometry.Positions[node];
-            var b = Geometry.Positions[child];
-            <line class="edge" x1="@Format.Coord(a.X)" y1="@Format.Coord(a.Y + TreeLayout.NodeH / 2)"
-                  x2="@Format.Coord(b.X)" y2="@Format.Coord(b.Y - TreeLayout.NodeH / 2)" />
+            foreach (var child in node.Children)
+            {
+                if (!Visible.Contains(child)) continue;
+                var a = Geometry.Positions[node];
+                var b = Geometry.Positions[child];
+                <line class="edge" x1="@Format.Coord(a.X)" y1="@Format.Coord(a.Y + TreeLayout.NodeH / 2)"
+                      x2="@Format.Coord(b.X)" y2="@Format.Coord(b.Y - TreeLayout.NodeH / 2)" />
+            }
         }
-    }
+    </svg>
+
     @foreach (var node in Visible)
     {
         var p = Geometry.Positions[node];
         var hasValue = Values.TryGetValue(node, out var value);
-        <g class="@NodeClass(node)">
-            <rect x="@Format.Coord(p.X - TreeLayout.NodeW / 2)" y="@Format.Coord(p.Y - TreeLayout.NodeH / 2)"
-                  width="@Format.Coord(TreeLayout.NodeW)" height="@Format.Coord(TreeLayout.NodeH)" rx="9" />
-            <text class="tl" x="@Format.Coord(p.X)" y="@Format.Coord(p.Y + (hasValue ? -3 : 5))"
-                  text-anchor="middle">@node.Symbol</text>
+        <div class="@NodeClass(node)"
+             style="left:@(Format.Coord(p.X - TreeLayout.NodeW / 2))px;top:@(Format.Coord(p.Y - TreeLayout.NodeH / 2))px;width:@(Format.Coord(TreeLayout.NodeW))px;height:@(Format.Coord(TreeLayout.NodeH))px">
+            <span class="tl">@node.Symbol</span>
             @if (hasValue)
             {
-                <text class="tv" x="@Format.Coord(p.X)" y="@Format.Coord(p.Y + 13)"
-                      text-anchor="middle">= @Format.Number(value)</text>
+                <span class="tv">= @Format.Number(value)</span>
             }
-        </g>
+        </div>
     }
-</svg>
+</div>
 
 @code {
     [Parameter, EditorRequired] public TreeLayout Geometry { get; set; } = default!;

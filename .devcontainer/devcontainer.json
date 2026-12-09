@@ -1,0 +1,10 @@
+{
+  "name": "Calculator de expresii (.NET 8)",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:8.0",
+  "postCreateCommand": "dotnet build ExpressionCalculator.sln",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-dotnettools.csharp", "ms-dotnettools.csdevkit"]
+    }
+  }
+}

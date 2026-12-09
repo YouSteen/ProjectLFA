@@ -1,0 +1,31 @@
+name: Build, test and run
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      expression:
+        description: "Expresia de calculat"
+        default: "2 + 3 * 4"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build ExpressionCalculator.sln -c Release
+
+      - name: Test
+        run: dotnet test ExpressionCalculator.sln -c Release --no-build
+
+      - name: Run calculator
+        env:
+          EXPRESSION: ${{ github.event.inputs.expression || '2 + 3 * 4' }}
+        run: dotnet run --project src/Expr.App -c Release --no-build -- "$EXPRESSION"

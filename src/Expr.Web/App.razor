@@ -1,0 +1,234 @@
+@inject IExpressionAnalyzer Analyzer
+@inject IEvaluator Evaluator
+
+<div class="wrap">
+    <header>
+        <div class="kicker">Limbaje Formale și Automate · Proiect de laborator</div>
+        <h1>Calculator de expresii cu arbore de derivare</h1>
+        <p class="muted">Gramatica: <code>E → E + T | E - T | T</code> · <code>T → T * F | T / F | F</code> · <code>F → ( E ) | n</code></p>
+    </header>
+
+    <section class="card">
+        <div class="row">
+            <input class="expr" @bind="_expression" @bind:event="oninput" @onkeydown="OnKeyDown"
+                   placeholder="ex: 2 + 3 * 4" autocomplete="off" />
+            <button class="btn primary" @onclick="Calculate">Calculează</button>
+        </div>
+        <div class="examples">
+            <span class="muted">Exemple:</span>
+            @foreach (var example in Examples)
+            {
+                <button class="chip" @onclick="() => UseExample(example)">@example</button>
+            }
+        </div>
+    </section>
+
+    @if (_error is not null)
+    {
+        <section class="card error">
+            @if (_errorContext is not null)
+            {
+                <pre>@_errorContext</pre>
+            }
+            <strong>@_error</strong>
+        </section>
+    }
+
+    @if (_analysis is not null && _geometry is not null)
+    {
+        var view = BuildView();
+
+        <section class="card">
+            <div class="row controls">
+                <button class="btn" @onclick="Reset" disabled="@(_step == 0)">⏮ La început</button>
+                <button class="btn" @onclick="Back" disabled="@(_step == 0)">◀ Înapoi</button>
+                <button class="btn primary" @onclick="Forward" disabled="@(_step >= _total)">Înainte ▶</button>
+                <button class="btn" @onclick="TogglePlay">@(_playing ? "⏸ Pauză" : "▶ Animație")</button>
+                <span class="muted">Pasul @_step / @_total</span>
+            </div>
+            <input class="slider" type="range" min="0" max="@_total" value="@_step" @oninput="OnSlide" />
+            <div class="phase">
+                <span class="@(_step <= _ruleCount ? "badge on" : "badge")">1 · Derivare: arborele crește</span>
+                <span class="@(_step > _ruleCount ? "badge on" : "badge")">2 · Evaluare: de jos în sus</span>
+            </div>
+            <p class="message">@view.Message</p>
+        </section>
+
+        <section class="card">
+            <h2>Arborele de derivare</h2>
+            <div class="scroll">
+                <TreeView Geometry="_geometry" Visible="view.Visible" Expanded="view.Expanded"
+                          Values="view.Values" Current="view.Current" />
+            </div>
+            <div class="legend">
+                <span><i class="sw nt"></i>neterminal</span>
+                <span><i class="sw tm"></i>terminal</span>
+                <span><i class="sw pending"></i>încă neînlocuit</span>
+                <span><i class="sw current"></i>nodul curent</span>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Derivarea stângă</h2>
+            <p class="muted">La fiecare pas se înlocuiește cel mai din stânga neterminal (evidențiat).</p>
+            <DerivationTable Steps="_analysis.Derivation" Applied="Math.Min(_step, _ruleCount)" />
+        </section>
+
+        <section class="card result @(_step >= _total ? "done" : "")">
+            <strong>Rezultat:</strong>
+            @if (_step >= _total)
+            {
+                <span class="value">@_expression.Trim() = @Format.Number(_analysis.Value)</span>
+            }
+            else
+            {
+                <span class="muted">se afișează după ultimul pas</span>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Tokeni</h2>
+            <div class="tokens">
+                @foreach (var token in _analysis.Tokens.Where(t => t.Kind != TokenKind.End))
+                {
+                    <span class="token"><b>@token.Kind</b> «@token.Text» @@@token.Position</span>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly string[] Examples = { "2 + 3 * 4", "(2 + 3) * 4", "8 - 3 - 2", "100 / 10 / 5", "2 * (3 + 4) * 5", "(2 + 3", "5 / 0" };
+
+    private string _expression = "2 + 3 * 4";
+    private string? _error;
+    private string? _errorContext;
+
+    private Analysis? _analysis;
+    private TreeLayout? _geometry;
+    private List<ParseNode> _expandOrder = new();   // neterminale, în ordinea derivării (preordine)
+    private List<ParseNode> _evalOrder = new();     // neterminale, în ordinea evaluării (postordine)
+    private Dictionary<ParseNode, decimal> _values = new();
+
+    private int _ruleCount;   // câte reguli are derivarea
+    private int _total;       // pași în total: derivare + evaluare
+    private int _step;
+    private bool _playing;
+
+    protected override void OnInitialized() => Calculate();
+
+    private void Calculate()
+    {
+        _playing = false;
+        _error = null;
+        _errorContext = null;
+        _analysis = null;
+
+        try
+        {
+            var analysis = Analyzer.Analyze(_expression);
+
+            _analysis = analysis;
+            _geometry = new TreeLayout(analysis.Tree);
+            _expandOrder = TreeTraversal.Preorder(analysis.Tree).Where(n => !n.IsTerminal).ToList();
+            _evalOrder = TreeTraversal.Postorder(analysis.Tree).Where(n => !n.IsTerminal).ToList();
+            _values = _evalOrder.ToDictionary(n => n, n => Evaluator.Evaluate(n));
+            _ruleCount = _expandOrder.Count;
+            _total = _ruleCount * 2;
+            _step = 0;
+        }
+        catch (ExpressionException ex)
+        {
+            _error = ex.Message;
+            if (ex.Position is { } position)
+                _errorContext = _expression + "\n" + new string(' ', Math.Max(0, position - 1)) + "^";
+        }
+    }
+
+    private sealed record View(
+        HashSet<ParseNode> Visible,
+        HashSet<ParseNode> Expanded,
+        Dictionary<ParseNode, decimal> Values,
+        ParseNode? Current,
+        string Message);
+
+    // Starea desenului la pasul curent: câte neterminale sunt extinse și câte sunt evaluate.
+    private View BuildView()
+    {
+        var expanded = _expandOrder.Take(Math.Min(_step, _ruleCount)).ToHashSet();
+        var visible = new HashSet<ParseNode> { _analysis!.Tree };
+        foreach (var node in expanded)
+            foreach (var child in node.Children)
+                visible.Add(child);
+
+        var evaluated = _evalOrder.Take(Math.Max(0, _step - _ruleCount)).ToList();
+        var values = evaluated.ToDictionary(n => n, n => _values[n]);
+
+        ParseNode? current = null;
+        string message;
+        if (_step == 0)
+        {
+            message = "Pornim de la simbolul de start E.";
+        }
+        else if (_step <= _ruleCount)
+        {
+            current = _expandOrder[_step - 1];
+            message = $"Pasul {_step}: aplicăm regula {_analysis.Derivation[_step - 1].Rule}.";
+        }
+        else
+        {
+            current = _evalOrder[_step - _ruleCount - 1];
+            var text = string.Join(' ', TreeTraversal.Leaves(current).Select(l => l.Symbol));
+            message = $"Evaluăm {current.Symbol}: {text} = {Format.Number(_values[current])}";
+            if (_step == _total)
+                message += $". Gata! Rezultatul este {Format.Number(_analysis.Value)}.";
+        }
+
+        return new View(visible, expanded, values, current, message);
+    }
+
+    private void UseExample(string example)
+    {
+        _expression = example;
+        Calculate();
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Calculate();
+    }
+
+    private void Reset() { _playing = false; _step = 0; }
+    private void Back() { _playing = false; if (_step > 0) _step--; }
+    private void Forward() { _playing = false; if (_step < _total) _step++; }
+
+    private void OnSlide(ChangeEventArgs e)
+    {
+        _playing = false;
+        if (int.TryParse(e.Value?.ToString(), out var value))
+            _step = Math.Clamp(value, 0, _total);
+    }
+
+    private async Task TogglePlay()
+    {
+        if (_playing)
+        {
+            _playing = false;
+            return;
+        }
+
+        if (_step >= _total) _step = 0;
+        _playing = true;
+
+        while (_playing && _step < _total)
+        {
+            await Task.Delay(800);
+            if (!_playing) break;
+            _step++;
+            StateHasChanged();
+        }
+
+        _playing = false;
+    }
+}

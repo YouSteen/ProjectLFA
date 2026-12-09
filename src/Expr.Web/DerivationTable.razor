@@ -1,0 +1,34 @@
+<div class="table-wrap">
+    <table class="deriv">
+        <tr><th>#</th><th>Forma propozițională</th><th>Regula aplicată</th></tr>
+        @for (var i = 0; i < Steps.Count; i++)
+        {
+            var step = Steps[i];
+            <tr class="@RowClass(i)">
+                <td>@(i + 1)</td>
+                <td class="form">
+                    @for (var j = 0; j < step.Form.Count; j++)
+                    {
+                        <span class="@(j == step.ReplacedIndex ? "hl" : null)">@step.Form[j]</span>
+                    }
+                </td>
+                <td>@(step.Rule ?? "doar terminale: derivarea s-a încheiat")</td>
+            </tr>
+        }
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<DerivationStep> Steps { get; set; } = default!;
+
+    /// <summary>Câte reguli au fost aplicate până acum în animație.</summary>
+    [Parameter] public int Applied { get; set; }
+
+    private string? RowClass(int i)
+    {
+        var last = Steps.Count - 1;
+        if (i == Applied - 1) return "current";
+        var reached = i < Applied || (i == last && Applied >= last);
+        return reached ? null : "future";
+    }
+}
